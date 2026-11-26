@@ -1,0 +1,93 @@
+# Blink Communicator
+
+A webcam-only communication aid for people who cannot speak or type. The user selects letters, words and phrases
+with **eye blinks**, and a **local AI model** (free, private, no internet needed) predicts the next words and whole phrases
+to make typing faster. English and Hindi (Devanagari) are supported.
+
+> Status: hackathon prototype. Not a medical device. Tested on Windows + Chrome.
+
+## How it works
+
+```
+Webcam -> MediaPipe Face Landmarker (in the browser) -> blink detection -> scanning keyboard -> text + speech
+                                                                              |
+                                          typed text -> predict_server.py (FastAPI) -> Ollama (local model)
+                                                                              |
+                                                        word + phrase suggestions come back to the page
+```
+
+- **Everything runs on your machine.** Video never leaves the browser. Typed text only goes to your own local server.
+- **A quick blink moves the highlight +1; holding your eyes closed (about 0.4 s) selects.** A beep confirms the selection.
+- If the AI server is off, the keyboard keeps working with a built-in word list ("Smart prediction offline").
+
+## Quick start (Windows)
+
+1. Install [Python 3.12 or 3.13](https://www.python.org/downloads/) and [Ollama](https://ollama.com).
+2. Download the model once: `ollama pull qwen2.5:3b`
+3. Install the Python packages: `pip install -r requirements.txt`
+4. Double-click **`start.bat`**. It starts the prediction server and the page server, and opens the app in your browser.
+5. Allow the camera, click **Calibrate blink**, and follow the prompts.
+
+### Manual start (any OS)
+
+Run these in two terminals, inside this folder:
+
+```
+uvicorn predict_server:app --port 8001
+python -m http.server 8000
+```
+
+Then open **http://localhost:8000/index.html** in Chrome. It must be port 8000, because the prediction server only accepts requests from there.
+(The camera only works on `localhost` or HTTPS, so do not open the file by double-clicking it.)
+
+## Check that the AI part works
+
+With the prediction server running: `python test_predict.py`. It checks Ollama and the server and prints sample suggestions with timings.
+
+## Using the keyboard
+
+| Control | What it does |
+|---|---|
+| Quick blink | Move the highlight to the next row / key |
+| Hold eyes closed until the beep | Select the highlighted row / key |
+| ↩ key (end of a row) | Go back to choosing a row |
+| Speak | Reads the sentence aloud (browser voice) |
+| Input mode | Alternative "move" gestures: wink, eyebrows, open mouth |
+| Quick-blink minimum / Blink hold sliders | Tune so natural blinks do not move the highlight |
+| Smart prediction | Turns the local AI suggestions on or off |
+| Forget learned words | Clears the words the keyboard learned in this browser |
+| Language (Voice language) | Switches keyboard, labels, prediction and voice between English and Hindi |
+
+Space bar also works as a "select" key for testing without the camera.
+
+## Configuration
+
+| Setting | How |
+|---|---|
+| Different local model | `OLLAMA_MODEL=gemma2:2b` before starting uvicorn (PowerShell: `$env:OLLAMA_MODEL="gemma2:2b"`) |
+| Use the paid Claude API instead | `PROVIDER=claude`, `ANTHROPIC_API_KEY=...` and `pip install anthropic`. **Never commit keys.** |
+
+## Repo layout
+
+```
+index.html          the whole front end (camera, blink detection, keyboard, prediction client)
+predict_server.py   local prediction API (FastAPI + Ollama)
+test_predict.py     checks the server and times sample inputs
+start.bat           one-click launcher for Windows
+vscode-bridge/      EXPERIMENTAL, untested: VS Code extension so the keyboard can type into the editor
+```
+
+## Known limitations
+
+- Blink detection needs even lighting and a face turned to the camera; calibrate per person and per setup.
+- Natural blinks can occasionally move the highlight. Raise "Quick-blink minimum" if this happens.
+- A 3B local model gives modest suggestions, and Hindi quality is weaker than English. Try a bigger model if your GPU allows.
+- The **VS Code mode** (Send keys to > VS Code) and `vscode-bridge/` are experimental and not yet verified end to end.
+- Learned words are saved in the browser's local storage, not in this repo.
+
+## Troubleshooting
+
+- `ollama` not recognized: reinstall Ollama and open a **new** terminal.
+- "Only one usage of each socket address": port 8001 or 8000 is already in use; close the old terminal.
+- Panel says "Smart prediction offline": the prediction server or Ollama is not running.
+- No camera: use `http://localhost:8000`, allow camera permission, and close other apps using the webcam.

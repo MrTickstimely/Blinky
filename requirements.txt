@@ -1,0 +1,4 @@
+fastapi
+uvicorn
+# Optional, only if you set PROVIDER=claude (paid API) instead of the free local model:
+# anthropic
