@@ -54,6 +54,11 @@ main{display:flex;flex-direction:column;gap:16px}
 .grid.manual .bar{display:none}
 .cell.phrase{font-size:22px;white-space:normal;line-height:1.15;display:flex;align-items:center;justify-content:center}
 .cell.dim{opacity:.35}
+#sleep{position:fixed;inset:0;background:rgba(6,18,22,.96);display:none;place-items:center;text-align:center;z-index:50;padding:24px}
+#sleep.on{display:grid}
+#sleep h1{font-size:56px;margin:0 0 12px}
+#sleep p{font-size:24px;color:var(--muted);max-width:640px;margin:0 auto 24px}
+#sleep .meter{width:min(520px,80vw);margin:0 auto}
 .cell.back{flex:0 0 72px;font-size:26px;opacity:.85}
 .pick{font-size:34px;font-weight:700;min-height:1.3em;color:var(--ok);text-align:center}
 .err{color:var(--bad)}
@@ -131,6 +136,8 @@ main{display:flex;flex-direction:column;gap:16px}
   </main>
 </div>
 
+<div id="sleep" role="dialog" aria-live="polite"><div><h1 data-i18n="sleepTitle"></h1><p data-i18n="sleepHint"></p><div class="meter"><i id="wakeFill"></i></div></div></div>
+
 <script type="module">
 import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
 
@@ -139,7 +146,7 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/f
 
 /* ---------- state ---------- */
 const $ = id => document.getElementById(id);
-const S = { text:"", threshold:.5, holdMs:400, scanMs:1600, blink:0, closedSince:null, faceSeen:false, fired:false, calibrating:false, mode:"blink", gz:{ready:false}, gaze:{dir:null,since:0,armed:true,last:0,rep:0}, gh:0, gv:0, llm:{key:null,words:[],phrases:[]}, lastQ:null, llmDown:0, target:"page", code:"py", prompt:false, shift:false, minQuick:120, gth:.4, gStart:0, gFired:false, lastAdv:0, lastQuick:0, ui:"en" };
+const S = { text:"", threshold:.5, holdMs:400, scanMs:1600, blink:0, closedSince:null, faceSeen:false, fired:false, calibrating:false, mode:"blink", asleep:false, gz:{ready:false}, gaze:{dir:null,since:0,armed:true,last:0,rep:0}, gh:0, gv:0, llm:{key:null,words:[],phrases:[]}, lastQ:null, llmDown:0, target:"page", code:"py", prompt:false, shift:false, minQuick:120, gth:.4, gStart:0, gFired:false, lastAdv:0, lastQuick:0, ui:"en" };
 
 /* ---------- UI strings ---------- */
 const I18N = {
@@ -153,7 +160,7 @@ const I18N = {
        calDone:(o,c)=>`Calibrated. Open ${o}, closed ${c}.`,
        errBlocked:"Camera blocked. Allow camera access and reload. You can still test with Space.",
        errGeneric:m=>`Could not start: ${m}. You can still test with Space.`,
-       sound:"Click sounds", forget:"Forget learned words", smart:"Smart prediction (local AI)", llmOn:"Smart prediction on", llmOff:"Smart prediction offline, using local words", target:"Send keys to", targetPage:"This page", targetIde:"VS Code", modeLabel:"Input mode", modeBlink:"Step: quick blink", minQuick:"Quick-blink minimum", modeAuto:"Auto scan", modeBlink2:"Step: double quick blink",
+       sound:"Click sounds", forget:"Forget learned words", sleepTitle:"💤 Asleep", sleepHint:"The camera is still on. Hold your eyes closed for 10 seconds to wake up.", eraseHint:"Open your eyes to erase the last letter", smart:"Smart prediction (local AI)", llmOn:"Smart prediction on", llmOff:"Smart prediction offline, using local words", target:"Send keys to", targetPage:"This page", targetIde:"VS Code", modeLabel:"Input mode", modeBlink:"Step: quick blink", minQuick:"Quick-blink minimum", modeAuto:"Auto scan", modeBlink2:"Step: double quick blink",
        modeWink:"Step: wink one eye", modeBrows:"Step: raise eyebrows", modeMouth:"Step: open mouth", modeGaze:"Eye movement (look left / right / up / down)", calGaze:"Calibrate eye movement",
        gazeHint:"Glance RIGHT = next, LEFT = previous, DOWN = choose, UP = back (or delete). Keep glancing sideways to keep moving. Calibrate eyes first.",
        gazeCenter:"Look at the middle of the screen…", gazeRight:"Now look to your RIGHT…", gazeLeft:"Now look to your LEFT…", gazeUp:"Now look UP…", gazeDown:"Now look DOWN…",
@@ -172,7 +179,7 @@ const I18N = {
        calDone:(o,c)=>`कैलिब्रेशन पूरा। खुली ${o}, बंद ${c}।`,
        errBlocked:"कैमरा अनुमति नहीं मिली। अनुमति देकर पेज रीलोड करें। Space से भी टेस्ट कर सकते हैं।",
        errGeneric:m=>`शुरू नहीं हो सका: ${m}। Space से भी टेस्ट कर सकते हैं।`,
-       sound:"क्लिक की आवाज़", forget:"सीखे हुए शब्द भूलें", smart:"स्मार्ट पूर्वानुमान (लोकल AI)", llmOn:"स्मार्ट पूर्वानुमान चालू", llmOff:"स्मार्ट पूर्वानुमान ऑफ़लाइन, स्थानीय शब्द उपयोग में", target:"कीस्ट्रोक भेजें", targetPage:"इस पेज पर", targetIde:"VS Code में", modeLabel:"इनपुट मोड", modeBlink:"स्टेप: जल्दी पलक झपकाएँ", minQuick:"तेज़ पलक का न्यूनतम समय", modeAuto:"ऑटो स्कैन", modeBlink2:"स्टेप: दो बार जल्दी पलक झपकाएँ",
+       sound:"क्लिक की आवाज़", forget:"सीखे हुए शब्द भूलें", sleepTitle:"💤 सो रहा है", sleepHint:"कैमरा चालू है। जगाने के लिए 10 सेकंड तक आँखें बंद रखें।", eraseHint:"आख़िरी अक्षर मिटाने के लिए आँखें खोलें", smart:"स्मार्ट पूर्वानुमान (लोकल AI)", llmOn:"स्मार्ट पूर्वानुमान चालू", llmOff:"स्मार्ट पूर्वानुमान ऑफ़लाइन, स्थानीय शब्द उपयोग में", target:"कीस्ट्रोक भेजें", targetPage:"इस पेज पर", targetIde:"VS Code में", modeLabel:"इनपुट मोड", modeBlink:"स्टेप: जल्दी पलक झपकाएँ", minQuick:"तेज़ पलक का न्यूनतम समय", modeAuto:"ऑटो स्कैन", modeBlink2:"स्टेप: दो बार जल्दी पलक झपकाएँ",
        modeWink:"स्टेप: एक आँख झपकाएँ", modeBrows:"स्टेप: भौंहें ऊपर करें", modeMouth:"स्टेप: मुँह खोलें", modeGaze:"आँखों की गति (बाएँ / दाएँ / ऊपर / नीचे देखें)", calGaze:"आँखों की गति कैलिब्रेट करें",
        gazeHint:"दाएँ देखें = आगे, बाएँ = पीछे, नीचे = चुनें, ऊपर = वापस (या मिटाएँ)। लगातार चलने के लिए किनारे की ओर देखते रहें। पहले आँखें कैलिब्रेट करें।",
        gazeCenter:"स्क्रीन के बीच में देखें…", gazeRight:"अब अपने दाएँ देखें…", gazeLeft:"अब अपने बाएँ देखें…", gazeUp:"अब ऊपर देखें…", gazeDown:"अब नीचे देखें…",
@@ -184,7 +191,7 @@ const I18N = {
 };
 const t = k => I18N[S.ui][k];
 let ac = null, pickT = null;
-function showPick(l){ $("pick").textContent = l; clearTimeout(pickT); pickT = setTimeout(() => $("pick").textContent = "", 1300); }
+function showPick(l, ms = 1300){ $("pick").textContent = l; clearTimeout(pickT); pickT = setTimeout(() => $("pick").textContent = "", ms); }
 function beep(freq = 880, dur = .08){
   if (!$("sound").checked) return;
   try {
@@ -309,6 +316,7 @@ function rememberSentence(x){ if (!x.trim()) return; try { localStorage.setItem(
 function setLlmStat(k){ $("llmStat").textContent = k ? t(k) : ""; }
 function askLLM(){
   clearTimeout(predT);
+  if (S.asleep) return;
   if (!$("smart").checked) { setLlmStat(""); return; }
   if ((S.target === "ide" && !S.prompt) || Date.now() < S.llmDown) return;
   const text = S.text, key = S.ui + "|" + text;
@@ -438,24 +446,51 @@ function select(){
 /* ---------- blink detection ---------- */
 function onScore(score, now){
   S.blink = score;
-  if (S.calibrating || S.mode === "gaze") return;
+  if (S.calibrating || S.mode === "gaze" || S.asleep) return;
   const closed = score > S.threshold;
   const fill = $("meterFill"), meter = $("meter");
-  $("grid").classList.toggle("paused", closed);
   if (closed) {
-    if (S.closedSince === null) { S.closedSince = now; S.fired = false; clearTimeout(timer); }   // freeze the highlight
+    if (S.closedSince === null) { S.closedSince = now; S.fired = false; }
     const held = now - S.closedSince;
     fill.style.width = Math.min(100, held / S.holdMs * 100) + "%";
-    if (held >= S.holdMs && !S.fired) { S.fired = true; meter.classList.add("fire"); select(); }  // choose what is highlighted now
+    if (held >= S.holdMs && !S.fired) { S.fired = true; meter.classList.add("fire"); beep(1200, .04); }   // cue: open your eyes now to choose
   } else {
-    if (S.mode === "blink" && S.closedSince !== null && !S.fired) {   // a quick deliberate blink moves the highlight +1
+    if (S.closedSince !== null) {
       const held = now - S.closedSince;
-      if (held >= S.minQuick && held < S.holdMs && now - S.lastAdv > 250) { S.lastAdv = now; advance(); beep(520, .03); }
+      if (S.mode === "blink" && held >= S.minQuick && held < S.holdMs && now - S.lastAdv > 250) { S.lastAdv = now; advance(); beep(520, .03); }   // quick blink: move +1
+      else if (held >= S.holdMs && held < LONG_ERASE) select();                                                                                     // held a moment: choose
     }
-    if (S.closedSince !== null) schedule();     // eyes open again: scanning resumes (auto mode)
     S.closedSince = null; S.fired = false; fill.style.width = "0"; meter.classList.remove("fire");
   }
 }
+
+/* ---------- long eye closure: 5 s erases the last letter, 10 s sleeps / wakes ---------- */
+const LONG_ERASE = 5000, LONG_SLEEP = 10000, LC = { since:null, stage:0 };
+function eraseLast(){
+  beep(300, .1);
+  if (isIde()) send({ type:"cmd", name:"backspace" });
+  S.text = S.text.slice(0, -1); rows = buildRows(); render(); showPick("⌫");
+}
+function toggleSleep(){
+  S.asleep = !S.asleep; $("sleep").classList.toggle("on", S.asleep);
+  S.closedSince = null; S.fired = false; $("meterFill").style.width = "0"; $("wakeFill").style.width = "0";
+  if (S.asleep) { speechSynthesis.cancel(); beep(300, .2); setTimeout(() => beep(220, .25), 250); showPick("💤", 1500); }
+  else { beep(880, .1); setTimeout(() => beep(1175, .12), 150); mode = "row"; r = 0; rows = buildRows(); render(); showPick("✓", 1500); }
+}
+function watchLongClose(score, now){
+  if (S.calibrating) { LC.since = null; return; }
+  if (score > S.threshold) {
+    if (LC.since === null) { LC.since = now; LC.stage = 0; }
+    const held = now - LC.since;
+    if (S.asleep) $("wakeFill").style.width = Math.min(100, held / LONG_SLEEP * 100) + "%";
+    if (!S.asleep && LC.stage < 1 && held >= LONG_ERASE) { LC.stage = 1; beep(400, .15); showPick(t("eraseHint"), 6000); }   // release now to erase
+    if (LC.stage < 2 && held >= LONG_SLEEP) { LC.stage = 2; toggleSleep(); }                                                  // sleep, or wake if asleep
+  } else {
+    if (LC.stage === 1 && !S.asleep) eraseLast();                                                                            // opened between 5 and 10 s
+    LC.since = null; LC.stage = 0; $("wakeFill").style.width = "0";
+  }
+}
+$("sleep").onclick = () => { if (S.asleep) toggleSleep(); };       // a caregiver can click to wake
 
 /* ---------- gestures that move the highlight (step modes) ---------- */
 function updateModeHint(){
@@ -467,7 +502,7 @@ function updateModeHint(){
   $("gval").textContent = "";
 }
 function onGesture(g, now){
-  if (S.calibrating || S.mode === "blink") return;
+  if (S.calibrating || S.asleep || S.mode === "blink") return;
   if (S.mode === "gaze") return onGaze(g, now);
   let val, on;
   if (S.mode === "wink") { val = Math.max(g.L, g.R); on = val > S.threshold && Math.min(g.L, g.R) < S.threshold * .6; }
@@ -547,7 +582,9 @@ function loop(){
     if (bs) {
       const get = n => bs.categories.find(x => x.categoryName === n)?.score ?? 0;
       const L = get("eyeBlinkLeft"), R = get("eyeBlinkRight"), now = performance.now();
-      onScore(S.mode === "wink" ? Math.min(L, R) : (L + R) / 2, now);      // wink mode needs BOTH eyes closed to count as a blink
+      const bl = S.mode === "wink" ? Math.min(L, R) : (L + R) / 2;
+      watchLongClose(bl, now);
+      onScore(bl, now);      // wink mode needs BOTH eyes closed to count as a blink
       const gh = ((get("eyeLookInLeft") + get("eyeLookOutRight")) - (get("eyeLookOutLeft") + get("eyeLookInRight"))) / 2;
       const gv = ((get("eyeLookUpLeft") + get("eyeLookUpRight")) - (get("eyeLookDownLeft") + get("eyeLookDownRight"))) / 2;
       S.gh = gh; S.gv = gv;
@@ -555,7 +592,7 @@ function loop(){
       if (!S.faceSeen) { S.faceSeen = true; setFace("faceFound"); }
     } else {
       if (S.faceSeen || faceKey !== "noFace") setFace("noFace"); S.faceSeen = false;
-      if (S.closedSince !== null) { S.closedSince = null; schedule(); } $("grid").classList.remove("paused"); $("meterFill").style.width = "0";
+      LC.since = null; LC.stage = 0; if (S.closedSince !== null) { S.closedSince = null; schedule(); } $("grid").classList.remove("paused"); $("meterFill").style.width = "0";
     }
   }
   requestAnimationFrame(loop);
@@ -586,7 +623,7 @@ bind("th","threshold","thVal");
 bind("gth","gth","gthVal");
 $("calibrate").onclick = calibrate;
 $("calGaze").onclick = calibrateGaze;
-addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && e.target === document.body) { e.preventDefault(); select(); } });
+addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && !S.asleep && e.target === document.body) { e.preventDefault(); select(); } });
 
 /* ---------- boot ---------- */
 const resetKeys = () => { S.text = ""; S.prompt = false; mode = "row"; r = 0; rows = buildRows(); render(); };

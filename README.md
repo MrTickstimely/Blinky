@@ -51,6 +51,8 @@ With the prediction server running: `python test_predict.py`. It checks Ollama a
 | Quick blink | Move the highlight to the next row / key |
 | Hold eyes closed until the beep | Select the highlighted row / key |
 | ↩ key (end of a row) | Go back to choosing a row |
+| Hold eyes closed 5 s, then open | Erase the last letter (a tone sounds at 5 s) |
+| Hold eyes closed 10 s | Sleep: the screen dims and input is ignored, but the camera stays on. Hold 10 s again to wake (a caregiver can also click the screen) |
 | Speak | Reads the sentence aloud (browser voice) |
 | Input mode | Alternative ways to move: wink, eyebrows, open mouth, or eye movement (look left / right / up / down) |
 | Quick-blink minimum / Blink hold sliders | Tune so natural blinks do not move the highlight |
