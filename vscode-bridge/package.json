@@ -1,0 +1,28 @@
+{
+  "name": "blink-bridge",
+  "displayName": "Blink Bridge",
+  "description": "Receives keystrokes and editor commands from the Blink Communicator web page.",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "main": "./extension.js",
+  "activationEvents": [
+    "*"
+  ],
+  "contributes": {
+    "configuration": {
+      "properties": {
+        "blinkBridge.allowedOrigins": {
+          "type": "array",
+          "default": [
+            "http://localhost:8000",
+            "http://127.0.0.1:8000"
+          ],
+          "description": "Web origins allowed to send commands to this editor."
+        }
+      }
+    }
+  },
+  "publisher": "blinkteam"
+}

@@ -356,6 +356,7 @@ function ideRows(){
   });
   rows.push(chars("0123456"), chars("789()[]{}"), chars(";:.,=\"'"), chars("_+-*/<>"), chars("!&|#%$@"));
   rows.push([cmd("Undo","undo"), cmd("Save","save"), cmd("Run","run"), cmd("Format","format"), cmd("Comment","comment"), cmd("Error ▸","nextError"), cmd("Dismiss","dismiss")]);
+  rows.push([{ label:"Open VS Code", wide:true, act:() => { location.href = "vscode://"; } }, cmd("New file","newFile"), cmd("Focus editor","focusEditor")]);
   return rows;
 }
 
