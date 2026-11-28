@@ -52,7 +52,7 @@ With the prediction server running: `python test_predict.py`. It checks Ollama a
 | Hold eyes closed until the beep | Select the highlighted row / key |
 | ↩ key (end of a row) | Go back to choosing a row |
 | Speak | Reads the sentence aloud (browser voice) |
-| Input mode | Alternative "move" gestures: wink, eyebrows, open mouth |
+| Input mode | Alternative ways to move: wink, eyebrows, open mouth, or eye movement (look left / right / up / down) |
 | Quick-blink minimum / Blink hold sliders | Tune so natural blinks do not move the highlight |
 | Smart prediction | Turns the local AI suggestions on or off |
 | Forget learned words | Clears the words the keyboard learned in this browser |
@@ -71,6 +71,12 @@ Lets the blink keyboard type into a real VS Code window, with GitHub Copilot's s
 5. The code keyboard has: Copilot actions (accept / next / previous / suggest / ask Copilot chat), language snippets, symbols, letters, and editor commands (save, run, undo, format).
 
 The bridge only listens on `127.0.0.1` and only accepts requests from `http://localhost:8000`.
+
+## Eye movement mode (no blinking needed)
+
+Choose **Input mode > Eye movement**, then press **Calibrate eye movement** and follow the prompts (centre, right, left, up, down).
+Glance **right** = next, **left** = previous, **down** = choose, **up** = back (or delete). Keep glancing sideways to keep moving.
+Webcam gaze is coarse: use clear glances, even lighting, and a steady head. Adjust **Gesture sensitivity** if it fires too easily or not enough.
 
 ## Configuration
 

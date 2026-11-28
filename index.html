@@ -70,10 +70,12 @@ main{display:flex;flex-direction:column;gap:16px}
     <div>
       <div class="meter" id="meter"><i id="meterFill"></i></div>
       <div class="pick" id="pick" aria-live="polite"></div>
+      <div class="hint" id="gval"></div>
       <div class="hint" style="margin-top:6px" data-i18n="barHint"></div>
     </div>
     <div class="status" id="status"></div>
     <button id="calibrate" disabled data-i18n="calibrate"></button>
+    <button id="calGaze" data-i18n="calGaze" style="display:none"></button>
     <div class="ctl">
       <label style="display:flex;gap:8px;align-items:center;justify-content:flex-start"><input id="smart" type="checkbox" checked> <span data-i18n="smart"></span></label>
       <div class="hint" id="llmStat"></div>
@@ -90,9 +92,9 @@ main{display:flex;flex-direction:column;gap:16px}
         <option value="wink" data-i18n="modeWink"></option>
         <option value="brows" data-i18n="modeBrows"></option>
         <option value="mouth" data-i18n="modeMouth"></option>
+        <option value="gaze" data-i18n="modeGaze"></option>
       </select>
       <div class="hint" id="modeHint"></div>
-      <div class="hint" id="gval"></div>
     </div>
     <div class="ctl">
       <label><span data-i18n="hold"></span> <span id="holdVal"></span></label>
@@ -137,7 +139,7 @@ const MODEL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/f
 
 /* ---------- state ---------- */
 const $ = id => document.getElementById(id);
-const S = { text:"", threshold:.5, holdMs:400, scanMs:1600, blink:0, closedSince:null, faceSeen:false, fired:false, calibrating:false, mode:"blink", llm:{key:null,words:[],phrases:[]}, lastQ:null, llmDown:0, target:"page", code:"py", prompt:false, shift:false, minQuick:120, gth:.4, gStart:0, gFired:false, lastAdv:0, lastQuick:0, ui:"en" };
+const S = { text:"", threshold:.5, holdMs:400, scanMs:1600, blink:0, closedSince:null, faceSeen:false, fired:false, calibrating:false, mode:"blink", gz:{ready:false}, gaze:{dir:null,since:0,armed:true,last:0,rep:0}, gh:0, gv:0, llm:{key:null,words:[],phrases:[]}, lastQ:null, llmDown:0, target:"page", code:"py", prompt:false, shift:false, minQuick:120, gth:.4, gStart:0, gFired:false, lastAdv:0, lastQuick:0, ui:"en" };
 
 /* ---------- UI strings ---------- */
 const I18N = {
@@ -152,7 +154,10 @@ const I18N = {
        errBlocked:"Camera blocked. Allow camera access and reload. You can still test with Space.",
        errGeneric:m=>`Could not start: ${m}. You can still test with Space.`,
        sound:"Click sounds", forget:"Forget learned words", smart:"Smart prediction (local AI)", llmOn:"Smart prediction on", llmOff:"Smart prediction offline, using local words", target:"Send keys to", targetPage:"This page", targetIde:"VS Code", modeLabel:"Input mode", modeBlink:"Step: quick blink", minQuick:"Quick-blink minimum", modeAuto:"Auto scan", modeBlink2:"Step: double quick blink",
-       modeWink:"Step: wink one eye", modeBrows:"Step: raise eyebrows", modeMouth:"Step: open mouth", gth:"Gesture sensitivity",
+       modeWink:"Step: wink one eye", modeBrows:"Step: raise eyebrows", modeMouth:"Step: open mouth", modeGaze:"Eye movement (look left / right / up / down)", calGaze:"Calibrate eye movement",
+       gazeHint:"Glance RIGHT = next, LEFT = previous, DOWN = choose, UP = back (or delete). Keep glancing sideways to keep moving. Calibrate eyes first.",
+       gazeCenter:"Look at the middle of the screen…", gazeRight:"Now look to your RIGHT…", gazeLeft:"Now look to your LEFT…", gazeUp:"Now look UP…", gazeDown:"Now look DOWN…",
+       gazeDone:d => "Eye calibration saved. Ready directions: " + d, gazeWeak:"Some eye movements were too small to detect. Use bigger glances and even lighting, then calibrate again.", gth:"Gesture sensitivity",
        gestName:{blink:"blink quickly", blink2:"blink twice quickly", wink:"wink one eye", brows:"raise your eyebrows", mouth:"open your mouth"},
        stepHint:g => g.charAt(0).toUpperCase() + g.slice(1) + " to move the highlight. Close both eyes until the beep to choose.",
        space:"space", speak:"Speak", clear:"Clear",
@@ -168,7 +173,10 @@ const I18N = {
        errBlocked:"कैमरा अनुमति नहीं मिली। अनुमति देकर पेज रीलोड करें। Space से भी टेस्ट कर सकते हैं।",
        errGeneric:m=>`शुरू नहीं हो सका: ${m}। Space से भी टेस्ट कर सकते हैं।`,
        sound:"क्लिक की आवाज़", forget:"सीखे हुए शब्द भूलें", smart:"स्मार्ट पूर्वानुमान (लोकल AI)", llmOn:"स्मार्ट पूर्वानुमान चालू", llmOff:"स्मार्ट पूर्वानुमान ऑफ़लाइन, स्थानीय शब्द उपयोग में", target:"कीस्ट्रोक भेजें", targetPage:"इस पेज पर", targetIde:"VS Code में", modeLabel:"इनपुट मोड", modeBlink:"स्टेप: जल्दी पलक झपकाएँ", minQuick:"तेज़ पलक का न्यूनतम समय", modeAuto:"ऑटो स्कैन", modeBlink2:"स्टेप: दो बार जल्दी पलक झपकाएँ",
-       modeWink:"स्टेप: एक आँख झपकाएँ", modeBrows:"स्टेप: भौंहें ऊपर करें", modeMouth:"स्टेप: मुँह खोलें", gth:"संकेत की संवेदनशीलता",
+       modeWink:"स्टेप: एक आँख झपकाएँ", modeBrows:"स्टेप: भौंहें ऊपर करें", modeMouth:"स्टेप: मुँह खोलें", modeGaze:"आँखों की गति (बाएँ / दाएँ / ऊपर / नीचे देखें)", calGaze:"आँखों की गति कैलिब्रेट करें",
+       gazeHint:"दाएँ देखें = आगे, बाएँ = पीछे, नीचे = चुनें, ऊपर = वापस (या मिटाएँ)। लगातार चलने के लिए किनारे की ओर देखते रहें। पहले आँखें कैलिब्रेट करें।",
+       gazeCenter:"स्क्रीन के बीच में देखें…", gazeRight:"अब अपने दाएँ देखें…", gazeLeft:"अब अपने बाएँ देखें…", gazeUp:"अब ऊपर देखें…", gazeDown:"अब नीचे देखें…",
+       gazeDone:d => "आँखों का कैलिब्रेशन पूरा। तैयार दिशाएँ: " + d, gazeWeak:"कुछ दिशाओं में आँखों की गति बहुत कम थी। बड़ी नज़र घुमाएँ, समान रोशनी रखें और फिर कैलिब्रेट करें।", gth:"संकेत की संवेदनशीलता",
        gestName:{blink:"जल्दी पलक झपकाएँ", blink2:"दो बार जल्दी पलक झपकाएँ", wink:"एक आँख झपकाएँ", brows:"भौंहें ऊपर करें", mouth:"मुँह खोलें"},
        stepHint:g => "हाइलाइट आगे बढ़ाने के लिए " + g + "। चुनने के लिए बीप तक दोनों आँखें बंद रखें।",
        space:"स्पेस", speak:"बोलें", clear:"मिटाएँ",
@@ -430,7 +438,7 @@ function select(){
 /* ---------- blink detection ---------- */
 function onScore(score, now){
   S.blink = score;
-  if (S.calibrating) return;
+  if (S.calibrating || S.mode === "gaze") return;
   const closed = score > S.threshold;
   const fill = $("meterFill"), meter = $("meter");
   $("grid").classList.toggle("paused", closed);
@@ -453,11 +461,14 @@ function onScore(score, now){
 function updateModeHint(){
   const hint = document.querySelector('[data-i18n="barHint"]');
   if (hint) hint.style.display = "none";
-  $("modeHint").textContent = t("stepHint")(t("gestName")[S.mode]);
+  $("modeHint").textContent = S.mode === "gaze" ? t("gazeHint") : t("stepHint")(t("gestName")[S.mode]);
+  $("calGaze").style.display = S.mode === "gaze" ? "" : "none";
+  $("calibrate").style.display = S.mode === "gaze" ? "none" : "";
   $("gval").textContent = "";
 }
 function onGesture(g, now){
   if (S.calibrating || S.mode === "blink") return;
+  if (S.mode === "gaze") return onGaze(g, now);
   let val, on;
   if (S.mode === "wink") { val = Math.max(g.L, g.R); on = val > S.threshold && Math.min(g.L, g.R) < S.threshold * .6; }
   else if (S.mode === "brows") { val = g.brow; on = val > S.gth; }
@@ -467,6 +478,50 @@ function onGesture(g, now){
     if (!S.gStart) S.gStart = now;
     if (!S.gFired && now - S.gStart >= 90 && now - S.lastAdv > 250) { S.gFired = true; S.lastAdv = now; advance(); beep(520, .03); }
   } else { S.gStart = 0; S.gFired = false; }
+}
+
+/* ---------- eye-movement mode: look right / left / down / up ---------- */
+try { const j = JSON.parse(localStorage.getItem("bc_gz") || "null"); if (j && j.ready) S.gz = j; } catch (e) {}
+const ARROW = { right:"→", left:"←", up:"↑", down:"↓" };
+function gazeDir(gh, gv){
+  const Z = S.gz; if (!Z.ready) return null;
+  const rel = (x, x0, xt) => { const d = xt - x0; return Math.abs(d) < .03 ? 0 : (x - x0) / d; };   // 1.0 = as far as during calibration
+  const T = Math.max(.3, S.gth), c = [["right", rel(gh, Z.h0, Z.hR)], ["left", rel(gh, Z.h0, Z.hL)], ["up", rel(gv, Z.v0, Z.vU)], ["down", rel(gv, Z.v0, Z.vD)]]
+    .filter(([, v]) => v >= T).sort((a, b) => b[1] - a[1]);
+  return c.length ? c[0][0] : null;
+}
+function retreat(){
+  if (mode === "row") r = (r - 1 + rows.length) % rows.length; else { c--; if (c < 0) c = rows[r].length; }
+  render();
+}
+function fireGaze(dir){
+  beep(520, .03);
+  if (dir === "right") advance();
+  else if (dir === "left") retreat();
+  else if (dir === "down") select();
+  else if (mode === "col") { mode = "row"; render(); }                       // up: leave the row
+  else { if (isIde()) send({ type:"cmd", name:"backspace" }); S.text = S.text.slice(0, -1); rows = buildRows(); render(); }   // up in the row list: delete
+}
+function onGaze(g, now){
+  const G = S.gaze, dir = gazeDir(g.gh, g.gv);
+  $("gval").textContent = (!S.gz.ready ? "(calibrate eye movement)" : dir ? ARROW[dir] + " " + dir : "· centre") + "   h " + g.gh.toFixed(2) + "  v " + g.gv.toFixed(2);
+  if (!dir) { G.dir = null; G.armed = true; return; }                        // back at the centre re-arms
+  if (dir !== G.dir) { G.dir = dir; G.since = now; G.armed = true; }
+  const held = now - G.since;
+  if (G.armed && held >= 140 && now - G.last > 300) { G.armed = false; G.last = G.rep = now; fireGaze(dir); }
+  else if (!G.armed && (dir === "right" || dir === "left") && held >= 900 && now - G.rep > 450) { G.rep = now; fireGaze(dir); }   // keep glancing sideways to keep moving
+}
+const meanOf = (a, i) => a.reduce((s, x) => s + x[i], 0) / Math.max(1, a.length);
+async function calibrateGaze(){
+  const b = $("calGaze"); b.disabled = true; S.calibrating = true;
+  const pose = async (key) => { setStatus(key); beep(660); await sleep(1400); const a = [], t0 = performance.now(); while (performance.now() - t0 < 1500) { a.push([S.gh, S.gv]); await sleep(40); } return a; };
+  const c0 = await pose("gazeCenter"), R = await pose("gazeRight"), L = await pose("gazeLeft"), U = await pose("gazeUp"), D = await pose("gazeDown");
+  const Z = { h0:meanOf(c0,0), v0:meanOf(c0,1), hR:meanOf(R,0), hL:meanOf(L,0), vU:meanOf(U,1), vD:meanOf(D,1), ready:true };
+  const ok = [Math.abs(Z.hR - Z.h0) >= .03 && "→", Math.abs(Z.hL - Z.h0) >= .03 && "←", Math.abs(Z.vU - Z.v0) >= .03 && "↑", Math.abs(Z.vD - Z.v0) >= .03 && "↓"].filter(Boolean);
+  const info = "→" + (Z.hR - Z.h0).toFixed(2) + " ←" + (Z.hL - Z.h0).toFixed(2) + " ↑" + (Z.vU - Z.v0).toFixed(2) + " ↓" + (Z.vD - Z.v0).toFixed(2);
+  S.gz = Z; try { localStorage.setItem("bc_gz", JSON.stringify(Z)); } catch (e) {}
+  S.calibrating = false; b.disabled = false;
+  setStatus("gazeDone", [ok.join(" ") + "   [movement: " + info + "]"], ok.length < 4);
 }
 
 /* ---------- camera + MediaPipe ---------- */
@@ -493,7 +548,10 @@ function loop(){
       const get = n => bs.categories.find(x => x.categoryName === n)?.score ?? 0;
       const L = get("eyeBlinkLeft"), R = get("eyeBlinkRight"), now = performance.now();
       onScore(S.mode === "wink" ? Math.min(L, R) : (L + R) / 2, now);      // wink mode needs BOTH eyes closed to count as a blink
-      onGesture({ L, R, brow: Math.max(get("browInnerUp"), (get("browOuterUpLeft") + get("browOuterUpRight")) / 2), jaw: get("jawOpen") }, now);
+      const gh = ((get("eyeLookInLeft") + get("eyeLookOutRight")) - (get("eyeLookOutLeft") + get("eyeLookInRight"))) / 2;
+      const gv = ((get("eyeLookUpLeft") + get("eyeLookUpRight")) - (get("eyeLookDownLeft") + get("eyeLookDownRight"))) / 2;
+      S.gh = gh; S.gv = gv;
+      onGesture({ L, R, gh, gv, brow: Math.max(get("browInnerUp"), (get("browOuterUpLeft") + get("browOuterUpRight")) / 2), jaw: get("jawOpen") }, now);
       if (!S.faceSeen) { S.faceSeen = true; setFace("faceFound"); }
     } else {
       if (S.faceSeen || faceKey !== "noFace") setFace("noFace"); S.faceSeen = false;
@@ -527,6 +585,7 @@ bind("hold","holdMs","holdVal",  v => v + " ms");
 bind("th","threshold","thVal");
 bind("gth","gth","gthVal");
 $("calibrate").onclick = calibrate;
+$("calGaze").onclick = calibrateGaze;
 addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && e.target === document.body) { e.preventDefault(); select(); } });
 
 /* ---------- boot ---------- */
